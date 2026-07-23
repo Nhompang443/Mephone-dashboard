@@ -1,0 +1,1335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MePhone — Ad Spend & ROI Ledger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --bg: #F4F1E6;
+    --panel: #FCFAF3;
+    --ink: #1E2A20;
+    --ink-soft: #55604F;
+    --primary: #1C3829;
+    --primary-light: #2C4F39;
+    --gold: #A9782E;
+    --gold-light: #C99A4B;
+    --rust: #9C3F2A;
+    --rust-light: #F3E1DA;
+    --green-stamp: #2B5C3A;
+    --green-light: #E1E9DA;
+    --line: #D9D2BD;
+    --line-soft: #E7E1D0;
+    --shadow: 0 1px 2px rgba(30,42,32,0.06), 0 4px 16px rgba(30,42,32,0.05);
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--bg);
+    background-image:
+      repeating-linear-gradient(180deg, transparent, transparent 31px, rgba(30,42,32,0.035) 32px);
+    color:var(--ink);
+    font-family:'Inter',sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1100px;margin:0 auto;padding:28px 24px 80px;}
+
+  /* HEADER */
+  header.masthead{
+    display:flex;justify-content:space-between;align-items:flex-end;
+    border-bottom:3px double var(--primary);
+    padding-bottom:14px;margin-bottom:6px;
+  }
+  .brand{display:flex;align-items:baseline;gap:12px;}
+  .brand h1{
+    font-family:'Fraunces',serif;font-weight:700;font-size:34px;
+    margin:0;color:var(--primary);letter-spacing:-0.01em;
+  }
+  .brand .tagline{font-size:12.5px;color:var(--ink-soft);font-style:italic;font-family:'Fraunces',serif;}
+  .today{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--ink-soft);text-align:right;}
+
+  .lang-toggle{display:inline-flex;border:1px solid var(--primary);border-radius:100px;overflow:hidden;margin-bottom:6px;}
+  .lang-toggle button{
+    font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:600;letter-spacing:.03em;
+    background:transparent;color:var(--primary);border:none;padding:5px 13px;cursor:pointer;transition:all .15s;
+  }
+  .lang-toggle button.active{background:var(--primary);color:#fff;}
+  .lang-toggle button:not(.active):hover{background:var(--green-light);}
+  .today-wrap{display:flex;flex-direction:column;align-items:flex-end;gap:6px;}
+
+  /* TABS styled like ledger folder tabs */
+  nav.tabs{display:flex;gap:6px;margin:22px 0 26px;flex-wrap:wrap;}
+  nav.tabs button{
+    font-family:'Fraunces',serif;font-weight:600;font-size:14.5px;
+    background:var(--line-soft);color:var(--ink-soft);
+    border:1px solid var(--line);border-bottom:none;
+    padding:9px 18px 8px;border-radius:8px 8px 0 0;cursor:pointer;
+    position:relative;top:1px;transition:all .15s ease;
+  }
+  nav.tabs button:hover{background:#EFE9D6;color:var(--ink);}
+  nav.tabs button.active{
+    background:var(--panel);color:var(--primary);
+    border-color:var(--primary);
+    box-shadow:0 -2px 0 var(--gold) inset;
+  }
+  .panel{
+    background:var(--panel);border:1px solid var(--line);border-radius:0 10px 10px 10px;
+    padding:28px;box-shadow:var(--shadow);
+  }
+  section.view{display:none;}
+  section.view.active{display:block;animation:fade .25s ease;}
+  @keyframes fade{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:translateY(0);}}
+
+  h2.section-title{
+    font-family:'Fraunces',serif;font-weight:600;font-size:21px;margin:0 0 4px;color:var(--primary);
+  }
+  p.section-sub{color:var(--ink-soft);font-size:13.5px;margin:0 0 22px;}
+
+  /* KPI CARDS */
+  .kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:26px;}
+  .kpi{
+    border:1px solid var(--line);border-radius:8px;padding:16px 16px 14px;background:#fff;
+    position:relative;overflow:hidden;
+  }
+  .kpi .label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);font-weight:600;}
+  .kpi .value{font-family:'IBM Plex Mono',monospace;font-size:24px;font-weight:600;margin-top:6px;color:var(--primary);}
+  .kpi .value.rust{color:var(--rust);}
+  .kpi .sub{font-size:11.5px;color:var(--ink-soft);margin-top:3px;}
+
+  .filter-row{display:flex;gap:10px;align-items:center;margin-bottom:18px;}
+  select, input[type=text], input[type=date], input[type=number]{
+    font-family:'Inter',sans-serif;font-size:13.5px;
+    border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:#fff;color:var(--ink);
+  }
+  select:focus, input:focus{outline:2px solid var(--gold-light);outline-offset:1px;}
+  label.field-label{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);font-weight:600;display:block;margin-bottom:5px;}
+
+  .chart-box{border:1px solid var(--line);border-radius:8px;background:#fff;padding:18px;margin-bottom:10px;}
+
+  /* TABLES */
+  table{width:100%;border-collapse:collapse;font-size:13.5px;}
+  thead th{
+    text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;
+    color:var(--ink-soft);border-bottom:2px solid var(--primary);padding:8px 10px;font-weight:600;
+  }
+  tbody td{padding:9px 10px;border-bottom:1px solid var(--line-soft);font-family:'IBM Plex Mono',monospace;font-size:13px;}
+  tbody td.txt{font-family:'Inter',sans-serif;}
+  tbody tr:hover{background:#F8F5EA;}
+  .num{text-align:right;}
+  .pos{color:var(--green-stamp);font-weight:600;}
+  .neg{color:var(--rust);font-weight:600;}
+  .row-actions button{
+    background:none;border:none;cursor:pointer;color:var(--ink-soft);font-size:12px;
+    text-decoration:underline;padding:0;margin-right:8px;font-family:'Inter',sans-serif;
+  }
+  .row-actions button:hover{color:var(--rust);}
+
+  /* FORM */
+  .form-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:16px;align-items:end;}
+  .form-grid > div{display:flex;flex-direction:column;}
+  .form-grid input{width:100%;}
+  .btn{
+    font-family:'Fraunces',serif;font-weight:600;font-size:14px;
+    background:var(--primary);color:#fff;border:none;border-radius:6px;
+    padding:10px 20px;cursor:pointer;transition:background .15s;
+  }
+  .btn:hover{background:var(--primary-light);}
+  .btn.ghost{background:transparent;color:var(--primary);border:1px solid var(--primary);}
+  .btn.ghost:hover{background:var(--green-light);}
+  .btn.small{padding:7px 14px;font-size:12.5px;}
+
+  .empty-state{
+    text-align:center;padding:50px 20px;color:var(--ink-soft);
+  }
+  .empty-state .stamp-icon{font-size:38px;margin-bottom:10px;opacity:.5;}
+  .empty-state h3{font-family:'Fraunces',serif;color:var(--primary);margin:0 0 6px;}
+
+  /* Campaign cards */
+  .campaign-highlight{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px;}
+  .stamp{
+    border:2px solid var(--green-stamp);color:var(--green-stamp);border-radius:10px;
+    padding:14px 16px;transform:rotate(-1deg);position:relative;background:rgba(43,92,58,0.03);
+  }
+  .stamp.bad{border-color:var(--rust);color:var(--rust);transform:rotate(1deg);background:rgba(156,63,42,0.03);}
+  .stamp .stamp-label{font-size:10px;text-transform:uppercase;letter-spacing:.1em;font-weight:700;}
+  .stamp .stamp-name{font-family:'Fraunces',serif;font-size:19px;font-weight:700;margin:4px 0 2px;}
+  .stamp .stamp-detail{font-family:'IBM Plex Mono',monospace;font-size:12.5px;}
+
+  /* Budget calculator */
+  .calc-modes{display:flex;gap:10px;margin-bottom:22px;}
+  .calc-mode-btn{
+    flex:1;text-align:left;border:1px solid var(--line);background:#fff;border-radius:8px;
+    padding:14px 16px;cursor:pointer;transition:all .15s;
+  }
+  .calc-mode-btn.active{border-color:var(--gold);background:#FCF6EA;box-shadow:0 0 0 1px var(--gold) inset;}
+  .calc-mode-btn .m-title{font-family:'Fraunces',serif;font-weight:600;font-size:14.5px;color:var(--primary);}
+  .calc-mode-btn .m-desc{font-size:12px;color:var(--ink-soft);margin-top:3px;}
+
+  .calc-body{display:grid;grid-template-columns:1fr 1fr;gap:28px;}
+  .calc-inputs .field{margin-bottom:14px;}
+  .calc-inputs input{width:100%;font-size:16px;padding:10px 12px;}
+  .hint{font-size:11.5px;color:var(--ink-soft);margin-top:4px;}
+
+  .result-card{
+    border:1px solid var(--line);border-radius:10px;padding:22px;background:#fff;
+  }
+  .result-card .result-figure{
+    font-family:'IBM Plex Mono',monospace;font-size:40px;font-weight:600;color:var(--primary);line-height:1;
+  }
+  .result-card .result-label{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);margin-bottom:6px;font-weight:600;}
+  .result-line{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid var(--line-soft);font-size:13px;}
+  .result-line .rv{font-family:'IBM Plex Mono',monospace;font-weight:600;}
+  .formula-note{
+    margin-top:16px;font-size:12px;color:var(--ink-soft);background:var(--green-light);
+    border-left:3px solid var(--green-stamp);padding:10px 12px;border-radius:0 6px 6px 0;font-family:'IBM Plex Mono',monospace;
+  }
+  .status-pill{
+    display:inline-block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;
+    padding:4px 10px;border-radius:100px;margin-top:10px;
+  }
+  .status-pill.good{background:var(--green-light);color:var(--green-stamp);}
+  .status-pill.bad{background:var(--rust-light);color:var(--rust);}
+
+  /* Settings */
+  .settings-row{display:flex;justify-content:space-between;align-items:center;padding:16px 0;border-bottom:1px solid var(--line-soft);}
+  .settings-row:last-child{border-bottom:none;}
+  .settings-row .s-title{font-family:'Fraunces',serif;font-weight:600;font-size:14.5px;color:var(--primary);}
+  .settings-row .s-desc{font-size:12px;color:var(--ink-soft);margin-top:2px;}
+
+  footer.foot{text-align:center;margin-top:30px;font-size:11.5px;color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;}
+
+  @media (max-width:760px){
+    .kpi-row{grid-template-columns:repeat(2,1fr);}
+    .form-grid{grid-template-columns:1fr 1fr;}
+    .calc-body{grid-template-columns:1fr;}
+    .calc-modes{flex-direction:column;}
+    .campaign-highlight{grid-template-columns:1fr;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="brand">
+      <h1>MePhone</h1>
+      <span class="tagline" data-i18n="brand_tagline">a ledger for spend, stores &amp; return</span>
+    </div>
+    <div class="today-wrap">
+      <div class="lang-toggle" id="langToggle">
+        <button data-lang="en" class="active">EN</button>
+        <button data-lang="th">TH</button>
+      </div>
+      <div class="today" id="todayLabel"></div>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button data-view="overview" class="active" data-i18n="tab_overview">Overview</button>
+    <button data-view="entry" data-i18n="tab_entry">Log Entry</button>
+    <button data-view="campaigns" data-i18n="tab_campaigns">Campaigns</button>
+    <button data-view="stores" data-i18n="tab_stores">Stores</button>
+    <button data-view="calculator" data-i18n="tab_calculator">Budget Planner</button>
+    <button data-view="settings" data-i18n="tab_settings">Settings</button>
+  </nav>
+
+  <div class="panel">
+
+    <!-- OVERVIEW -->
+    <section class="view active" id="view-overview">
+      <h2 class="section-title" data-i18n="overview_title">Overview</h2>
+      <p class="section-sub" data-i18n="overview_sub">Everything you've logged, at a glance.</p>
+
+      <div class="filter-row">
+        <label class="field-label" style="margin-bottom:0;" data-i18n="range_label">Range</label>
+        <select id="rangeFilter">
+          <option value="all" data-i18n="range_all">All time</option>
+          <option value="7" data-i18n="range_7">Last 7 days</option>
+          <option value="30" data-i18n="range_30">Last 30 days</option>
+          <option value="90" data-i18n="range_90">Last 90 days</option>
+        </select>
+      </div>
+
+      <div id="overviewEmpty" class="empty-state" style="display:none;">
+        <div class="stamp-icon">☰</div>
+        <h3 data-i18n="overview_empty_title">The ledger is empty</h3>
+        <p data-i18n="overview_empty_desc">Log your first day of spend and results to see it summarized here.</p>
+        <button class="btn" onclick="switchView('entry')" data-i18n="overview_empty_btn">Log your first entry</button>
+      </div>
+
+      <div id="overviewContent" style="display:none;">
+        <div class="kpi-row">
+          <div class="kpi"><div class="label" data-i18n="kpi_spend">Total ad spend</div><div class="value" id="kpiSpend">–</div></div>
+          <div class="kpi"><div class="label" data-i18n="kpi_revenue">Total revenue</div><div class="value" id="kpiRevenue">–</div></div>
+          <div class="kpi"><div class="label" data-i18n="kpi_customers">New customers</div><div class="value" id="kpiCustomers">–</div></div>
+          <div class="kpi"><div class="label" data-i18n="kpi_roi">Overall ROI</div><div class="value" id="kpiRoi">–</div></div>
+        </div>
+        <div class="chart-box">
+          <canvas id="trendChart" height="90"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- LOG ENTRY -->
+    <section class="view" id="view-entry">
+      <h2 class="section-title" data-i18n="entry_title">Log an entry</h2>
+      <p class="section-sub" data-i18n="entry_sub">One row per day per campaign. This is the raw ledger everything else is built from.</p>
+
+      <form id="entryForm">
+        <input type="hidden" id="editId">
+        <div class="form-grid">
+          <div>
+            <label class="field-label" data-i18n="field_date">Date</label>
+            <input type="date" id="fDate" required>
+          </div>
+          <div>
+            <label class="field-label" data-i18n="field_campaign">Campaign / Promotion</label>
+            <input type="text" id="fCampaign" list="campaignList" placeholder="e.g. Summer Sale" data-i18n-placeholder="campaign_placeholder" required>
+            <datalist id="campaignList"></datalist>
+          </div>
+          <div>
+            <label class="field-label" data-i18n="field_spend">Ad spend (฿)</label>
+            <input type="number" id="fSpend" min="0" step="0.01" placeholder="0.00" required>
+          </div>
+          <div>
+            <label class="field-label" data-i18n="field_customers">New customers</label>
+            <input type="number" id="fCustomers" min="0" step="1" placeholder="0" required>
+          </div>
+          <div>
+            <label class="field-label" data-i18n="field_revenue">Revenue (฿)</label>
+            <input type="number" id="fRevenue" min="0" step="0.01" placeholder="0.00" required>
+          </div>
+        </div>
+        <button type="submit" class="btn" id="submitBtn" data-i18n="btn_add_entry">Add to ledger</button>
+        <button type="button" class="btn ghost" id="cancelEditBtn" style="display:none;margin-left:8px;" data-i18n="btn_cancel_edit">Cancel edit</button>
+      </form>
+
+      <div style="margin-top:30px;">
+        <h2 class="section-title" style="font-size:17px;" data-i18n="entries_title">Entries</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="th_date">Date</th><th data-i18n="th_campaign">Campaign</th>
+                <th class="num" data-i18n="th_spend">Spend</th><th class="num" data-i18n="th_customers">Customers</th><th class="num" data-i18n="th_revenue">Revenue</th>
+                <th class="num" data-i18n="th_cac">CAC</th><th class="num" data-i18n="th_roas">ROAS</th><th class="num" data-i18n="th_roi">ROI</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="entriesTbody"></tbody>
+          </table>
+        </div>
+        <p id="noEntriesMsg" style="display:none;color:var(--ink-soft);font-size:13px;padding:20px 0;text-align:center;" data-i18n="no_entries">No entries yet.</p>
+      </div>
+    </section>
+
+    <!-- CAMPAIGNS -->
+    <section class="view" id="view-campaigns">
+      <h2 class="section-title" data-i18n="campaigns_title">Campaigns &amp; Promotions</h2>
+      <p class="section-sub" data-i18n="campaigns_sub">Performance rolled up by campaign, so you can see what's actually earning its keep.</p>
+
+      <div id="campaignsEmpty" class="empty-state" style="display:none;">
+        <div class="stamp-icon">☰</div>
+        <h3 data-i18n="campaigns_empty_title">Nothing to compare yet</h3>
+        <p data-i18n="campaigns_empty_desc">Log a few entries with campaign names to see them ranked here.</p>
+      </div>
+
+      <div id="campaignsContent" style="display:none;">
+        <div class="campaign-highlight" id="campaignHighlight"></div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="th_campaign">Campaign</th>
+                <th class="num" data-i18n="th_spend">Spend</th><th class="num" data-i18n="th_revenue">Revenue</th><th class="num" data-i18n="th_customers">Customers</th>
+                <th class="num" data-i18n="th_cac">CAC</th><th class="num" data-i18n="th_roas">ROAS</th><th class="num" data-i18n="th_roi">ROI</th>
+              </tr>
+            </thead>
+            <tbody id="campaignsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- STORES -->
+    <section class="view" id="view-stores">
+      <h2 class="section-title" data-i18n="stores_title">Stores</h2>
+      <p class="section-sub" data-i18n="stores_sub">Every MePhone location, its province, and headcount, in one register.</p>
+
+      <div class="kpi-row" style="grid-template-columns:repeat(3,1fr);">
+        <div class="kpi"><div class="label" data-i18n="kpi_stores">Total stores</div><div class="value" id="kpiStoreCount">–</div></div>
+        <div class="kpi"><div class="label" data-i18n="kpi_employees">Total employees</div><div class="value" id="kpiEmployeeCount">–</div></div>
+        <div class="kpi"><div class="label" data-i18n="kpi_provinces">Provinces covered</div><div class="value" id="kpiProvinceCount">–</div></div>
+      </div>
+
+      <form id="storeForm">
+        <input type="hidden" id="editStoreId">
+        <div class="form-grid" style="grid-template-columns:repeat(4,1fr);">
+          <div>
+            <label class="field-label" data-i18n="field_store_name">Store name</label>
+            <input type="text" id="sName" placeholder="e.g. MePhone Nimman" data-i18n-placeholder="store_placeholder" required>
+          </div>
+          <div>
+            <label class="field-label" data-i18n="field_store_code">Store code</label>
+            <input type="text" id="sCode" placeholder="e.g. CM01" data-i18n-placeholder="store_code_placeholder">
+          </div>
+          <div>
+            <label class="field-label" data-i18n="field_province">Province</label>
+            <input type="text" id="sProvince" list="provinceList" placeholder="e.g. Chiang Mai" data-i18n-placeholder="province_placeholder" required>
+            <datalist id="provinceList"></datalist>
+          </div>
+          <div>
+            <label class="field-label" data-i18n="field_employees">Employees</label>
+            <input type="number" id="sEmployees" min="0" step="1" placeholder="0" required>
+          </div>
+        </div>
+        <button type="submit" class="btn" id="storeSubmitBtn" data-i18n="btn_add_store">Add store</button>
+        <button type="button" class="btn ghost" id="cancelStoreEditBtn" style="display:none;margin-left:8px;" data-i18n="btn_cancel_edit">Cancel edit</button>
+      </form>
+
+      <div id="storesEmpty" class="empty-state" style="display:none;">
+        <div class="stamp-icon">☰</div>
+        <h3 data-i18n="stores_empty_title">No stores on record yet</h3>
+        <p data-i18n="stores_empty_desc">Add your first MePhone location above to start building the register.</p>
+      </div>
+
+      <div id="storesTableWrap" style="overflow-x:auto;margin-top:24px;">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="th_store">Store</th><th data-i18n="th_store_code">Code</th><th data-i18n="th_province">Province</th><th class="num" data-i18n="th_employees">Employees</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="storesTbody"></tbody>
+        </table>
+      </div>
+
+      <div id="provinceBreakdownWrap" style="margin-top:30px;display:none;">
+        <h2 class="section-title" style="font-size:17px;" data-i18n="by_province_title">By province</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th data-i18n="th_province">Province</th><th class="num" data-i18n="th_stores_count">Stores</th><th class="num" data-i18n="th_employees">Employees</th></tr>
+            </thead>
+            <tbody id="provinceTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- CALCULATOR -->
+    <section class="view" id="view-calculator">
+      <h2 class="section-title" data-i18n="calculator_title">Budget Planner</h2>
+      <p class="section-sub" data-i18n="calculator_sub">Work backward from your target return to a daily spend number.</p>
+
+      <div class="calc-modes">
+        <div class="calc-mode-btn active" data-mode="revenue">
+          <div class="m-title" data-i18n="mode_revenue_title">From a revenue goal</div>
+          <div class="m-desc" data-i18n="mode_revenue_desc">"I want ฿X in revenue today — what can I spend?"</div>
+        </div>
+        <div class="calc-mode-btn" data-mode="customers">
+          <div class="m-title" data-i18n="mode_customers_title">From a customer goal</div>
+          <div class="m-desc" data-i18n="mode_customers_desc">"I want N new customers today — what's the budget?"</div>
+        </div>
+        <div class="calc-mode-btn" data-mode="history">
+          <div class="m-title" data-i18n="mode_history_title">Check against history</div>
+          <div class="m-desc" data-i18n="mode_history_desc">"Is my recent spend actually hitting target?"</div>
+        </div>
+      </div>
+
+      <!-- Mode: revenue goal -->
+      <div class="calc-body" id="calcRevenue">
+        <div class="calc-inputs">
+          <div class="field">
+            <label class="field-label" data-i18n="field_target_roi">Target ROI (%)</label>
+            <input type="number" id="revTargetRoi" value="200" step="1">
+            <div class="hint" data-i18n="roi_hint">ROI = (revenue − spend) ÷ spend. 200% means every ฿1 spent returns ฿3 in revenue.</div>
+          </div>
+          <div class="field">
+            <label class="field-label" data-i18n="field_revenue_goal">Today's revenue goal (฿)</label>
+            <input type="number" id="revGoal" placeholder="e.g. 3000" step="0.01">
+          </div>
+        </div>
+        <div class="result-card">
+          <div class="result-label" data-i18n="result_suggested_spend">Suggested daily ad spend</div>
+          <div class="result-figure" id="revResultSpend">$0</div>
+          <div class="result-line"><span data-i18n="result_revenue_goal">Revenue goal</span><span class="rv" id="revResultGoal">$0</span></div>
+          <div class="result-line"><span data-i18n="result_projected_profit">Projected profit</span><span class="rv" id="revResultProfit">$0</span></div>
+          <div class="result-line"><span data-i18n="result_resulting_roi">Resulting ROI</span><span class="rv" id="revResultRoi">0%</span></div>
+          <div class="formula-note" data-i18n="formula_revenue">spend = revenue goal ÷ (1 + target ROI ÷ 100)</div>
+        </div>
+      </div>
+
+      <!-- Mode: customer goal -->
+      <div class="calc-body" id="calcCustomers" style="display:none;">
+        <div class="calc-inputs">
+          <div class="field">
+            <label class="field-label" data-i18n="field_customers_wanted">New customers wanted today</label>
+            <input type="number" id="custGoal" placeholder="e.g. 20" step="1">
+          </div>
+          <div class="field">
+            <label class="field-label" data-i18n="field_cac">Cost per customer (฿) — CAC</label>
+            <input type="number" id="custCac" step="0.01">
+            <div class="hint" id="custCacHint">Auto-filled from your logged history. Override if you expect it to change.</div>
+          </div>
+          <div class="field">
+            <label class="field-label" data-i18n="field_rev_per_customer">Avg. revenue per customer (฿)</label>
+            <input type="number" id="custRevPer" step="0.01">
+            <div class="hint" id="custRevHint">Also from history — edit if a promotion changes typical order value.</div>
+          </div>
+        </div>
+        <div class="result-card">
+          <div class="result-label" data-i18n="result_suggested_spend">Suggested daily ad spend</div>
+          <div class="result-figure" id="custResultSpend">$0</div>
+          <div class="result-line"><span data-i18n="result_projected_revenue">Projected revenue</span><span class="rv" id="custResultRevenue">$0</span></div>
+          <div class="result-line"><span data-i18n="result_projected_profit">Projected profit</span><span class="rv" id="custResultProfit">$0</span></div>
+          <div class="result-line"><span data-i18n="result_projected_roi">Projected ROI</span><span class="rv" id="custResultRoi">0%</span></div>
+          <div class="formula-note" data-i18n="formula_customers">spend = customers × CAC · revenue = customers × avg. revenue per customer</div>
+        </div>
+      </div>
+
+      <!-- Mode: history check -->
+      <div class="calc-body" id="calcHistory" style="display:none;">
+        <div class="calc-inputs">
+          <div class="field">
+            <label class="field-label" data-i18n="field_target_roi">Target ROI (%)</label>
+            <input type="number" id="histTargetRoi" value="200" step="1">
+          </div>
+          <div class="field">
+            <label class="field-label" data-i18n="field_lookback">Look back over</label>
+            <select id="histRange" style="width:100%;">
+              <option value="7" data-i18n="lookback_7">Last 7 days</option>
+              <option value="14" data-i18n="lookback_14">Last 14 days</option>
+              <option value="30" selected data-i18n="lookback_30">Last 30 days</option>
+              <option value="9999" data-i18n="lookback_all">All time</option>
+            </select>
+          </div>
+        </div>
+        <div class="result-card">
+          <div class="result-label" data-i18n="result_avg_roi">Your average ROI over this period</div>
+          <div class="result-figure" id="histResultRoi">0%</div>
+          <div class="result-line"><span data-i18n="result_avg_spend">Avg. daily spend</span><span class="rv" id="histAvgSpend">$0</span></div>
+          <div class="result-line"><span data-i18n="result_avg_revenue">Avg. daily revenue</span><span class="rv" id="histAvgRevenue">$0</span></div>
+          <div class="result-line"><span data-i18n="result_avg_roas">Avg. ROAS</span><span class="rv" id="histAvgRoas">0×</span></div>
+          <span class="status-pill good" id="histStatusPill" data-i18n="status_on_target">ON TARGET</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="view" id="view-settings">
+      <h2 class="section-title" data-i18n="settings_title">Settings</h2>
+      <p class="section-sub" data-i18n="settings_sub">Your data lives in this browser. Back it up if you want to keep it safe.</p>
+
+      <div class="settings-row">
+        <div>
+          <div class="s-title" data-i18n="export_title">Export backup</div>
+          <div class="s-desc" data-i18n="export_desc">Download everything you've logged as a JSON file.</div>
+        </div>
+        <button class="btn small ghost" id="exportBtn" data-i18n="btn_export">Export</button>
+      </div>
+      <div class="settings-row">
+        <div>
+          <div class="s-title" data-i18n="exportcsv_title">Export as CSV</div>
+          <div class="s-desc" data-i18n="exportcsv_desc">Open your entries in a spreadsheet.</div>
+        </div>
+        <button class="btn small ghost" id="exportCsvBtn" data-i18n="btn_exportcsv">Export CSV</button>
+      </div>
+      <div class="settings-row">
+        <div>
+          <div class="s-title" data-i18n="import_title">Import backup</div>
+          <div class="s-desc" data-i18n="import_desc">Restore from a previously exported JSON file.</div>
+        </div>
+        <label class="btn small ghost" style="cursor:pointer;">
+          <span data-i18n="btn_import">Import</span>
+          <input type="file" id="importInput" accept=".json" style="display:none;">
+        </label>
+      </div>
+      <div class="settings-row">
+        <div>
+          <div class="s-title" data-i18n="clear_title">Clear all data</div>
+          <div class="s-desc" data-i18n="clear_desc">Erases every entry in this browser. Cannot be undone.</div>
+        </div>
+        <button class="btn small" style="background:var(--rust);" id="clearBtn" data-i18n="btn_clear">Clear</button>
+      </div>
+    </section>
+
+  </div>
+
+  <footer class="foot">MePhone</footer>
+</div>
+
+<script>
+let appData = { entries: [], stores: [], settings: { targetROI: 200, language: 'en' } };
+let trendChartInstance = null;
+let currentLang = 'en';
+
+const TRANSLATIONS = {
+  en: {
+    brand_tagline: "a ledger for spend, stores & return",
+    tab_overview: "Overview", tab_entry: "Log Entry", tab_campaigns: "Campaigns", tab_stores: "Stores",
+    tab_calculator: "Budget Planner", tab_settings: "Settings",
+    overview_title: "Overview", overview_sub: "Everything you've logged, at a glance.",
+    range_label: "Range", range_all: "All time", range_7: "Last 7 days", range_30: "Last 30 days", range_90: "Last 90 days",
+    overview_empty_title: "The ledger is empty",
+    overview_empty_desc: "Log your first day of spend and results to see it summarized here.",
+    overview_empty_btn: "Log your first entry",
+    kpi_spend: "Total ad spend", kpi_revenue: "Total revenue", kpi_customers: "New customers", kpi_roi: "Overall ROI",
+    entry_title: "Log an entry",
+    entry_sub: "One row per day per campaign. This is the raw ledger everything else is built from.",
+    field_date: "Date", field_campaign: "Campaign / Promotion", campaign_placeholder: "e.g. Summer Sale",
+    field_spend: "Ad spend (฿)", field_customers: "New customers", field_revenue: "Revenue (฿)",
+    btn_add_entry: "Add to ledger", btn_cancel_edit: "Cancel edit", btn_save_changes: "Save changes",
+    entries_title: "Entries", th_date: "Date", th_campaign: "Campaign", th_spend: "Spend", th_customers: "Customers",
+    th_revenue: "Revenue", th_cac: "CAC", th_roas: "ROAS", th_roi: "ROI", no_entries: "No entries yet.",
+    row_edit: "edit", row_delete: "delete",
+    campaigns_title: "Campaigns & Promotions",
+    campaigns_sub: "Performance rolled up by campaign, so you can see what's actually earning its keep.",
+    campaigns_empty_title: "Nothing to compare yet",
+    campaigns_empty_desc: "Log a few entries with campaign names to see them ranked here.",
+    campaign_top: "Top performer", campaign_watch: "Needs a look",
+    stores_title: "Stores", stores_sub: "Every MePhone location, its province, and headcount, in one register.",
+    kpi_stores: "Total stores", kpi_employees: "Total employees", kpi_provinces: "Provinces covered",
+    field_store_name: "Store name", store_placeholder: "e.g. MePhone Nimman",
+    field_store_code: "Store code", store_code_placeholder: "e.g. CM01", th_store_code: "Code",
+    field_province: "Province", province_placeholder: "e.g. Chiang Mai",
+    field_employees: "Employees", btn_add_store: "Add store",
+    stores_empty_title: "No stores on record yet",
+    stores_empty_desc: "Add your first MePhone location above to start building the register.",
+    th_store: "Store", th_province: "Province", th_employees: "Employees",
+    by_province_title: "By province", th_stores_count: "Stores",
+    calculator_title: "Budget Planner", calculator_sub: "Work backward from your target return to a daily spend number.",
+    mode_revenue_title: "From a revenue goal", mode_revenue_desc: "\"I want ฿X in revenue today — what can I spend?\"",
+    mode_customers_title: "From a customer goal", mode_customers_desc: "\"I want N new customers today — what's the budget?\"",
+    mode_history_title: "Check against history", mode_history_desc: "\"Is my recent spend actually hitting target?\"",
+    field_target_roi: "Target ROI (%)",
+    roi_hint: "ROI = (revenue − spend) ÷ spend. 200% means every ฿1 spent returns ฿3 in revenue.",
+    field_revenue_goal: "Today's revenue goal (฿)", result_suggested_spend: "Suggested daily ad spend",
+    result_revenue_goal: "Revenue goal", result_projected_profit: "Projected profit", result_resulting_roi: "Resulting ROI",
+    formula_revenue: "spend = revenue goal ÷ (1 + target ROI ÷ 100)",
+    field_customers_wanted: "New customers wanted today", field_cac: "Cost per customer (฿) — CAC",
+    field_rev_per_customer: "Avg. revenue per customer (฿)", result_projected_revenue: "Projected revenue",
+    result_projected_roi: "Projected ROI",
+    formula_customers: "spend = customers × CAC · revenue = customers × avg. revenue per customer",
+    field_lookback: "Look back over", lookback_7: "Last 7 days", lookback_14: "Last 14 days",
+    lookback_30: "Last 30 days", lookback_all: "All time",
+    result_avg_roi: "Your average ROI over this period", result_avg_spend: "Avg. daily spend",
+    result_avg_revenue: "Avg. daily revenue", result_avg_roas: "Avg. ROAS",
+    status_on_target: "ON TARGET", status_below_target: "BELOW TARGET",
+    settings_title: "Settings", settings_sub: "Your data lives in this browser. Back it up if you want to keep it safe.",
+    export_title: "Export backup", export_desc: "Download everything you've logged as a JSON file.", btn_export: "Export",
+    exportcsv_title: "Export as CSV", exportcsv_desc: "Open your entries in a spreadsheet.", btn_exportcsv: "Export CSV",
+    import_title: "Import backup", import_desc: "Restore from a previously exported JSON file.", btn_import: "Import",
+    clear_title: "Clear all data", clear_desc: "Erases every entry in this browser. Cannot be undone.", btn_clear: "Clear",
+    alert_import_success: "Backup imported successfully.",
+    alert_import_fail: "Could not read that file — make sure it's a MePhone backup JSON.",
+    confirm_clear: "This will permanently delete every logged entry in this browser. Continue?",
+    chart_spend: "Ad spend", chart_revenue: "Revenue",
+    cac_hint_default: n => `Auto-filled from your logged history (฿${n} avg). Override if you expect it to change.`,
+    cac_hint_empty: "No history yet — enter your best estimate.",
+    rev_hint_default: n => `Also from history (฿${n} avg) — edit if a promotion changes typical order value.`,
+    rev_hint_empty: "No history yet — enter your best estimate.",
+  },
+  th: {
+    brand_tagline: "บันทึกค่าใช้จ่าย ร้านค้า และผลตอบแทน",
+    tab_overview: "ภาพรวม", tab_entry: "บันทึกข้อมูล", tab_campaigns: "แคมเปญ", tab_stores: "ร้านค้า",
+    tab_calculator: "วางแผนงบประมาณ", tab_settings: "ตั้งค่า",
+    overview_title: "ภาพรวม", overview_sub: "สรุปทุกอย่างที่คุณบันทึกไว้ในที่เดียว",
+    range_label: "ช่วงเวลา", range_all: "ทั้งหมด", range_7: "7 วันล่าสุด", range_30: "30 วันล่าสุด", range_90: "90 วันล่าสุด",
+    overview_empty_title: "ยังไม่มีข้อมูล",
+    overview_empty_desc: "บันทึกค่าใช้จ่ายและผลลัพธ์วันแรกของคุณ เพื่อดูสรุปที่นี่",
+    overview_empty_btn: "บันทึกรายการแรกของคุณ",
+    kpi_spend: "ค่าโฆษณารวม", kpi_revenue: "รายได้รวม", kpi_customers: "ลูกค้าใหม่", kpi_roi: "ROI โดยรวม",
+    entry_title: "บันทึกรายการ",
+    entry_sub: "หนึ่งแถวต่อวันต่อแคมเปญ นี่คือบัญชีต้นฉบับที่ข้อมูลอื่นทั้งหมดคำนวณมาจากนี่",
+    field_date: "วันที่", field_campaign: "แคมเปญ / โปรโมชัน", campaign_placeholder: "เช่น โปรโมชันหน้าร้อน",
+    field_spend: "ค่าโฆษณา (฿)", field_customers: "ลูกค้าใหม่", field_revenue: "รายได้ (฿)",
+    btn_add_entry: "เพิ่มลงบัญชี", btn_cancel_edit: "ยกเลิกการแก้ไข", btn_save_changes: "บันทึกการเปลี่ยนแปลง",
+    entries_title: "รายการทั้งหมด", th_date: "วันที่", th_campaign: "แคมเปญ", th_spend: "ค่าใช้จ่าย", th_customers: "ลูกค้า",
+    th_revenue: "รายได้", th_cac: "CAC", th_roas: "ROAS", th_roi: "ROI", no_entries: "ยังไม่มีรายการ",
+    row_edit: "แก้ไข", row_delete: "ลบ",
+    campaigns_title: "แคมเปญและโปรโมชัน",
+    campaigns_sub: "สรุปผลการดำเนินงานตามแคมเปญ เพื่อให้เห็นว่าแคมเปญไหนคุ้มค่าจริง",
+    campaigns_empty_title: "ยังไม่มีข้อมูลให้เปรียบเทียบ",
+    campaigns_empty_desc: "บันทึกรายการพร้อมชื่อแคมเปญ เพื่อดูการจัดอันดับที่นี่",
+    campaign_top: "ผลงานดีที่สุด", campaign_watch: "ควรตรวจสอบ",
+    stores_title: "ร้านค้า", stores_sub: "ทุกสาขาของ MePhone จังหวัดที่ตั้ง และจำนวนพนักงาน ในทะเบียนเดียว",
+    kpi_stores: "จำนวนสาขา", kpi_employees: "พนักงานรวม", kpi_provinces: "จังหวัดที่ครอบคลุม",
+    field_store_name: "ชื่อสาขา", store_placeholder: "เช่น MePhone นิมมาน",
+    field_store_code: "รหัสสาขา", store_code_placeholder: "เช่น CM01", th_store_code: "รหัส",
+    field_province: "จังหวัด", province_placeholder: "เช่น เชียงใหม่",
+    field_employees: "จำนวนพนักงาน", btn_add_store: "เพิ่มสาขา",
+    stores_empty_title: "ยังไม่มีสาขาในระบบ",
+    stores_empty_desc: "เพิ่มสาขาแรกของ MePhone ด้านบนเพื่อเริ่มสร้างทะเบียน",
+    th_store: "สาขา", th_province: "จังหวัด", th_employees: "พนักงาน",
+    by_province_title: "แยกตามจังหวัด", th_stores_count: "จำนวนสาขา",
+    calculator_title: "วางแผนงบประมาณ", calculator_sub: "คำนวณย้อนกลับจากเป้าหมายผลตอบแทน เพื่อหางบประมาณรายวัน",
+    mode_revenue_title: "จากเป้าหมายรายได้", mode_revenue_desc: "\"ต้องการรายได้ X วันนี้ — ใช้งบได้เท่าไหร่?\"",
+    mode_customers_title: "จากเป้าหมายลูกค้า", mode_customers_desc: "\"ต้องการลูกค้าใหม่ N คนวันนี้ — งบประมาณเท่าไหร่?\"",
+    mode_history_title: "ตรวจสอบกับข้อมูลย้อนหลัง", mode_history_desc: "\"ค่าใช้จ่ายล่าสุดถึงเป้าหมายจริงหรือไม่?\"",
+    field_target_roi: "เป้าหมาย ROI (%)",
+    roi_hint: "ROI = (รายได้ − ค่าใช้จ่าย) ÷ ค่าใช้จ่าย · 200% หมายถึงทุก 1 บาทที่ใช้ ได้รายได้กลับมา 3 บาท",
+    field_revenue_goal: "เป้าหมายรายได้วันนี้ (฿)", result_suggested_spend: "งบโฆษณาต่อวันที่แนะนำ",
+    result_revenue_goal: "เป้าหมายรายได้", result_projected_profit: "กำไรที่คาดการณ์", result_resulting_roi: "ROI ที่ได้",
+    formula_revenue: "ค่าใช้จ่าย = เป้าหมายรายได้ ÷ (1 + เป้าหมาย ROI ÷ 100)",
+    field_customers_wanted: "จำนวนลูกค้าใหม่ที่ต้องการวันนี้", field_cac: "ต้นทุนต่อลูกค้า (฿) — CAC",
+    field_rev_per_customer: "รายได้เฉลี่ยต่อลูกค้า (฿)", result_projected_revenue: "รายได้ที่คาดการณ์",
+    result_projected_roi: "ROI ที่คาดการณ์",
+    formula_customers: "ค่าใช้จ่าย = ลูกค้า × CAC · รายได้ = ลูกค้า × รายได้เฉลี่ยต่อลูกค้า",
+    field_lookback: "ย้อนหลัง", lookback_7: "7 วันล่าสุด", lookback_14: "14 วันล่าสุด",
+    lookback_30: "30 วันล่าสุด", lookback_all: "ทั้งหมด",
+    result_avg_roi: "ROI เฉลี่ยในช่วงเวลานี้", result_avg_spend: "ค่าใช้จ่ายเฉลี่ยต่อวัน",
+    result_avg_revenue: "รายได้เฉลี่ยต่อวัน", result_avg_roas: "ROAS เฉลี่ย",
+    status_on_target: "ถึงเป้าหมาย", status_below_target: "ต่ำกว่าเป้าหมาย",
+    settings_title: "ตั้งค่า", settings_sub: "ข้อมูลของคุณอยู่ในเบราว์เซอร์นี้ สำรองข้อมูลไว้เพื่อความปลอดภัย",
+    export_title: "ส่งออกข้อมูลสำรอง", export_desc: "ดาวน์โหลดข้อมูลทั้งหมดที่บันทึกไว้เป็นไฟล์ JSON", btn_export: "ส่งออก",
+    exportcsv_title: "ส่งออกเป็น CSV", exportcsv_desc: "เปิดรายการของคุณในสเปรดชีต", btn_exportcsv: "ส่งออก CSV",
+    import_title: "นำเข้าข้อมูลสำรอง", import_desc: "กู้คืนจากไฟล์ JSON ที่เคยส่งออกไว้", btn_import: "นำเข้า",
+    clear_title: "ล้างข้อมูลทั้งหมด", clear_desc: "ลบทุกรายการในเบราว์เซอร์นี้ ไม่สามารถย้อนกลับได้", btn_clear: "ล้างข้อมูล",
+    alert_import_success: "นำเข้าข้อมูลสำรองสำเร็จ",
+    alert_import_fail: "ไม่สามารถอ่านไฟล์นี้ได้ — ตรวจสอบว่าเป็นไฟล์ JSON สำรองของ MePhone",
+    confirm_clear: "การดำเนินการนี้จะลบทุกรายการที่บันทึกไว้ในเบราว์เซอร์นี้อย่างถาวร ต้องการดำเนินการต่อหรือไม่?",
+    chart_spend: "ค่าโฆษณา", chart_revenue: "รายได้",
+    cac_hint_default: n => `ดึงมาจากประวัติของคุณโดยอัตโนมัติ (เฉลี่ย ฿${n}) แก้ไขได้หากคาดว่าจะเปลี่ยนแปลง`,
+    cac_hint_empty: "ยังไม่มีข้อมูลย้อนหลัง — กรอกค่าประมาณที่ดีที่สุดของคุณ",
+    rev_hint_default: n => `มาจากประวัติเช่นกัน (เฉลี่ย ฿${n}) — แก้ไขได้หากโปรโมชันเปลี่ยนมูลค่าคำสั่งซื้อทั่วไป`,
+    rev_hint_empty: "ยังไม่มีข้อมูลย้อนหลัง — กรอกค่าประมาณที่ดีที่สุดของคุณ",
+  }
+};
+
+function t(key){
+  const dict = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
+  return (dict[key] !== undefined) ? dict[key] : (TRANSLATIONS.en[key] !== undefined ? TRANSLATIONS.en[key] : key);
+}
+
+function applyTranslations(){
+  document.documentElement.lang = currentLang;
+  document.querySelectorAll('[data-i18n]').forEach(el=>{
+    const val = t(el.dataset.i18n);
+    if(typeof val === 'string') el.textContent = val;
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el=>{
+    const val = t(el.dataset.i18nPlaceholder);
+    if(typeof val === 'string') el.placeholder = val;
+  });
+  document.querySelectorAll('#langToggle button').forEach(b=>{
+    b.classList.toggle('active', b.dataset.lang===currentLang);
+  });
+  const localeMap = { en: 'en-US', th: 'th-TH-u-ca-gregory' };
+  document.getElementById('todayLabel').textContent = new Date().toLocaleDateString(localeMap[currentLang]||'en-US',{weekday:'long', year:'numeric', month:'long', day:'numeric'});
+}
+
+document.getElementById('langToggle').addEventListener('click', async e=>{
+  const btn = e.target.closest('button[data-lang]');
+  if(!btn || btn.dataset.lang===currentLang) return;
+  currentLang = btn.dataset.lang;
+  appData.settings.language = currentLang;
+  await saveSettings();
+  applyTranslations();
+  renderEntries();
+  renderCampaigns();
+  renderStores();
+  renderCalculator();
+});
+
+const fmtMoney = n => '฿' + (Math.round((n + Number.EPSILON) * 100) / 100).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const fmtInt = n => Math.round(n).toLocaleString();
+const fmtPct = n => (isFinite(n) ? n.toFixed(1) : '0.0') + '%';
+const safeDiv = (a,b) => b === 0 ? 0 : a/b;
+
+const SUPABASE_URL = 'https://ibaunfbbjjxyfxvckeip.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_BIQyA-mdhuOClfOpHw4SRg_abSSj1Xk';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+async function fetchAllData(){
+  try{
+    const [{data: entries, error: e1}, {data: stores, error: e2}, {data: settingsRow, error: e3}] = await Promise.all([
+      sb.from('entries').select('*'),
+      sb.from('stores').select('*'),
+      sb.from('app_settings').select('*').eq('id','singleton').maybeSingle(),
+    ]);
+    if(e1) console.error(e1); if(e2) console.error(e2); if(e3) console.error(e3);
+    appData.entries = (entries||[]).map(r=>({ id:r.id, date:r.date, campaign:r.campaign||'', spend:Number(r.spend)||0, customers:Number(r.customers)||0, revenue:Number(r.revenue)||0 }));
+    appData.stores = (stores||[]).map(r=>({ id:r.id, name:r.name||'', code:r.code||'', province:r.province||'', employees:Number(r.employees)||0 }));
+    if(settingsRow){
+      appData.settings.language = settingsRow.language || 'en';
+      appData.settings.targetROI = settingsRow.target_roi || 200;
+      currentLang = appData.settings.language;
+    }
+  }catch(e){ console.error('Supabase load failed', e); }
+}
+
+async function upsertEntry(entry){
+  const { error } = await sb.from('entries').upsert({
+    id: entry.id, date: entry.date, campaign: entry.campaign,
+    spend: entry.spend, customers: entry.customers, revenue: entry.revenue
+  });
+  if(error) console.error('Save entry failed', error);
+}
+async function removeEntry(id){
+  const { error } = await sb.from('entries').delete().eq('id', id);
+  if(error) console.error('Delete entry failed', error);
+}
+async function upsertStore(store){
+  const { error } = await sb.from('stores').upsert({
+    id: store.id, name: store.name, code: store.code, province: store.province, employees: store.employees
+  });
+  if(error) console.error('Save store failed', error);
+}
+async function removeStore(id){
+  const { error } = await sb.from('stores').delete().eq('id', id);
+  if(error) console.error('Delete store failed', error);
+}
+async function saveSettings(){
+  const { error } = await sb.from('app_settings').upsert({
+    id: 'singleton', target_roi: appData.settings.targetROI, language: appData.settings.language
+  });
+  if(error) console.error('Save settings failed', error);
+}
+
+let syncDebounce = null;
+function subscribeToRealtime(){
+  sb.channel('mephone-sync')
+    .on('postgres_changes', { event:'*', schema:'public', table:'entries' }, ()=>debouncedResync())
+    .on('postgres_changes', { event:'*', schema:'public', table:'stores' }, ()=>debouncedResync())
+    .on('postgres_changes', { event:'*', schema:'public', table:'app_settings' }, ()=>debouncedResync())
+    .subscribe();
+}
+function debouncedResync(){
+  clearTimeout(syncDebounce);
+  syncDebounce = setTimeout(async ()=>{
+    await fetchAllData();
+    applyTranslations();
+    renderEntries();
+    renderCampaignDatalist();
+    renderStores();
+    renderCalculator();
+  }, 400);
+}
+
+// ---------- TAB SWITCHING ----------
+function switchView(name){
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.remove('active'));
+  document.getElementById('view-'+name).classList.add('active');
+  document.querySelector(`nav.tabs button[data-view="${name}"]`).classList.add('active');
+  if(name==='overview') renderOverview();
+  if(name==='campaigns') renderCampaigns();
+  if(name==='stores') renderStores();
+  if(name==='calculator') renderCalculator();
+}
+document.getElementById('tabs').addEventListener('click', e=>{
+  const btn = e.target.closest('button[data-view]');
+  if(btn) switchView(btn.dataset.view);
+});
+
+// ---------- ENTRY FORM ----------
+const entryForm = document.getElementById('entryForm');
+document.getElementById('fDate').valueAsDate = new Date();
+
+entryForm.addEventListener('submit', async e=>{
+  e.preventDefault();
+  const id = document.getElementById('editId').value;
+  const entry = {
+    id: id || (Date.now().toString(36)+Math.random().toString(36).slice(2,6)),
+    date: document.getElementById('fDate').value,
+    campaign: document.getElementById('fCampaign').value.trim(),
+    spend: parseFloat(document.getElementById('fSpend').value)||0,
+    customers: parseInt(document.getElementById('fCustomers').value)||0,
+    revenue: parseFloat(document.getElementById('fRevenue').value)||0,
+  };
+  if(id){
+    const idx = appData.entries.findIndex(x=>x.id===id);
+    if(idx>-1) appData.entries[idx]=entry;
+  } else {
+    appData.entries.push(entry);
+  }
+  await upsertEntry(entry);
+  resetForm();
+  renderEntries();
+  renderCampaignDatalist();
+});
+
+document.getElementById('cancelEditBtn').addEventListener('click', resetForm);
+
+function resetForm(){
+  entryForm.reset();
+  document.getElementById('fDate').valueAsDate = new Date();
+  document.getElementById('editId').value='';
+  document.getElementById('submitBtn').textContent=t('btn_add_entry');
+  document.getElementById('cancelEditBtn').style.display='none';
+}
+
+function editEntry(id){
+  const entry = appData.entries.find(x=>x.id===id);
+  if(!entry) return;
+  document.getElementById('editId').value = entry.id;
+  document.getElementById('fDate').value = entry.date;
+  document.getElementById('fCampaign').value = entry.campaign;
+  document.getElementById('fSpend').value = entry.spend;
+  document.getElementById('fCustomers').value = entry.customers;
+  document.getElementById('fRevenue').value = entry.revenue;
+  document.getElementById('submitBtn').textContent=t('btn_save_changes');
+  document.getElementById('cancelEditBtn').style.display='inline-block';
+  switchView('entry');
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+
+async function deleteEntry(id){
+  appData.entries = appData.entries.filter(x=>x.id!==id);
+  await removeEntry(id);
+  renderEntries();
+  renderCampaignDatalist();
+}
+
+function renderCampaignDatalist(){
+  const names = [...new Set(appData.entries.map(e=>e.campaign).filter(Boolean))];
+  document.getElementById('campaignList').innerHTML = names.map(n=>`<option value="${escapeHtml(n)}">`).join('');
+}
+
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+
+function renderEntries(){
+  const tbody = document.getElementById('entriesTbody');
+  const sorted = [...appData.entries].sort((a,b)=> b.date.localeCompare(a.date));
+  if(sorted.length===0){
+    tbody.innerHTML='';
+    document.getElementById('noEntriesMsg').style.display='block';
+  } else {
+    document.getElementById('noEntriesMsg').style.display='none';
+    tbody.innerHTML = sorted.map(e=>{
+      const cac = safeDiv(e.spend, e.customers);
+      const roas = safeDiv(e.revenue, e.spend);
+      const roi = safeDiv(e.revenue - e.spend, e.spend)*100;
+      const roiClass = roi>=0 ? 'pos':'neg';
+      return `<tr>
+        <td>${e.date}</td>
+        <td class="txt">${escapeHtml(e.campaign)}</td>
+        <td class="num">${fmtMoney(e.spend)}</td>
+        <td class="num">${fmtInt(e.customers)}</td>
+        <td class="num">${fmtMoney(e.revenue)}</td>
+        <td class="num">${fmtMoney(cac)}</td>
+        <td class="num">${roas.toFixed(2)}×</td>
+        <td class="num ${roiClass}">${fmtPct(roi)}</td>
+        <td class="row-actions">
+          <button onclick="editEntry('${e.id}')">${t('row_edit')}</button>
+          <button onclick="deleteEntry('${e.id}')">${t('row_delete')}</button>
+        </td>
+      </tr>`;
+    }).join('');
+  }
+  renderOverview();
+}
+
+// ---------- OVERVIEW ----------
+function filteredEntries(days){
+  if(days==='all' || !days) return appData.entries;
+  const cutoff = new Date();
+  cutoff.setDate(cutoff.getDate()-parseInt(days));
+  const cutoffStr = cutoff.toISOString().slice(0,10);
+  return appData.entries.filter(e=> e.date >= cutoffStr);
+}
+
+document.getElementById('rangeFilter').addEventListener('change', renderOverview);
+
+function renderOverview(){
+  const range = document.getElementById('rangeFilter').value;
+  const data = filteredEntries(range);
+  const empty = document.getElementById('overviewEmpty');
+  const content = document.getElementById('overviewContent');
+  if(appData.entries.length===0){
+    empty.style.display='block'; content.style.display='none';
+    return;
+  }
+  empty.style.display='none'; content.style.display='block';
+
+  const totalSpend = data.reduce((s,e)=>s+e.spend,0);
+  const totalRevenue = data.reduce((s,e)=>s+e.revenue,0);
+  const totalCustomers = data.reduce((s,e)=>s+e.customers,0);
+  const roi = safeDiv(totalRevenue-totalSpend, totalSpend)*100;
+
+  document.getElementById('kpiSpend').textContent = fmtMoney(totalSpend);
+  document.getElementById('kpiRevenue').textContent = fmtMoney(totalRevenue);
+  document.getElementById('kpiCustomers').textContent = fmtInt(totalCustomers);
+  const roiEl = document.getElementById('kpiRoi');
+  roiEl.textContent = fmtPct(roi);
+  roiEl.className = 'value ' + (roi<0 ? 'rust':'');
+
+  renderTrendChart(data);
+}
+
+function renderTrendChart(data){
+  const byDate = {};
+  data.forEach(e=>{
+    if(!byDate[e.date]) byDate[e.date]={spend:0,revenue:0};
+    byDate[e.date].spend += e.spend;
+    byDate[e.date].revenue += e.revenue;
+  });
+  const dates = Object.keys(byDate).sort();
+  const spendSeries = dates.map(d=>byDate[d].spend);
+  const revenueSeries = dates.map(d=>byDate[d].revenue);
+
+  const ctx = document.getElementById('trendChart').getContext('2d');
+  if(trendChartInstance) trendChartInstance.destroy();
+  trendChartInstance = new Chart(ctx, {
+    type:'line',
+    data:{
+      labels: dates,
+      datasets:[
+        { label:t('chart_spend'), data: spendSeries, borderColor:'#9C3F2A', backgroundColor:'rgba(156,63,42,0.08)', tension:0.25, fill:true, pointRadius:3 },
+        { label:t('chart_revenue'), data: revenueSeries, borderColor:'#1C3829', backgroundColor:'rgba(28,56,41,0.08)', tension:0.25, fill:true, pointRadius:3 },
+      ]
+    },
+    options:{
+      responsive:true,
+      plugins:{ legend:{ labels:{ font:{family:"'Inter',sans-serif", size:12} } } },
+      scales:{
+        x:{ grid:{ display:false }, ticks:{ font:{family:"'IBM Plex Mono',monospace", size:10} } },
+        y:{ grid:{ color:'#E7E1D0' }, ticks:{ font:{family:"'IBM Plex Mono',monospace", size:10}, callback:v=>'฿'+v } }
+      }
+    }
+  });
+}
+
+// ---------- CAMPAIGNS ----------
+function renderCampaigns(){
+  const empty = document.getElementById('campaignsEmpty');
+  const content = document.getElementById('campaignsContent');
+  if(appData.entries.length===0){
+    empty.style.display='block'; content.style.display='none';
+    return;
+  }
+  empty.style.display='none'; content.style.display='block';
+
+  const groups = {};
+  appData.entries.forEach(e=>{
+    const key = e.campaign || '(unnamed)';
+    if(!groups[key]) groups[key] = {spend:0,revenue:0,customers:0};
+    groups[key].spend += e.spend;
+    groups[key].revenue += e.revenue;
+    groups[key].customers += e.customers;
+  });
+  const rows = Object.entries(groups).map(([name,g])=>{
+    const roi = safeDiv(g.revenue-g.spend, g.spend)*100;
+    const roas = safeDiv(g.revenue, g.spend);
+    const cac = safeDiv(g.spend, g.customers);
+    return {name, ...g, roi, roas, cac};
+  }).sort((a,b)=> b.roi - a.roi);
+
+  // highlight best/worst
+  const highlightEl = document.getElementById('campaignHighlight');
+  if(rows.length>=1){
+    const best = rows[0];
+    const worst = rows[rows.length-1];
+    let html = `<div class="stamp"><div class="stamp-label">${t('campaign_top')}</div><div class="stamp-name">${escapeHtml(best.name)}</div><div class="stamp-detail">${fmtPct(best.roi)} ROI · ${best.roas.toFixed(2)}× ROAS</div></div>`;
+    if(rows.length>1){
+      html += `<div class="stamp bad"><div class="stamp-label">${t('campaign_watch')}</div><div class="stamp-name">${escapeHtml(worst.name)}</div><div class="stamp-detail">${fmtPct(worst.roi)} ROI · ${worst.roas.toFixed(2)}× ROAS</div></div>`;
+    }
+    highlightEl.innerHTML = html;
+  }
+
+  document.getElementById('campaignsTbody').innerHTML = rows.map(r=>{
+    const roiClass = r.roi>=0 ? 'pos':'neg';
+    return `<tr>
+      <td class="txt">${escapeHtml(r.name)}</td>
+      <td class="num">${fmtMoney(r.spend)}</td>
+      <td class="num">${fmtMoney(r.revenue)}</td>
+      <td class="num">${fmtInt(r.customers)}</td>
+      <td class="num">${fmtMoney(r.cac)}</td>
+      <td class="num">${r.roas.toFixed(2)}×</td>
+      <td class="num ${roiClass}">${fmtPct(r.roi)}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ---------- STORES ----------
+const storeForm = document.getElementById('storeForm');
+storeForm.addEventListener('submit', async e=>{
+  e.preventDefault();
+  const id = document.getElementById('editStoreId').value;
+  const store = {
+    id: id || (Date.now().toString(36)+Math.random().toString(36).slice(2,6)),
+    name: document.getElementById('sName').value.trim(),
+    code: document.getElementById('sCode').value.trim(),
+    province: document.getElementById('sProvince').value.trim(),
+    employees: parseInt(document.getElementById('sEmployees').value)||0,
+  };
+  if(id){
+    const idx = appData.stores.findIndex(x=>x.id===id);
+    if(idx>-1) appData.stores[idx]=store;
+  } else {
+    appData.stores.push(store);
+  }
+  await upsertStore(store);
+  resetStoreForm();
+  renderStores();
+});
+
+document.getElementById('cancelStoreEditBtn').addEventListener('click', resetStoreForm);
+
+function resetStoreForm(){
+  storeForm.reset();
+  document.getElementById('editStoreId').value='';
+  document.getElementById('storeSubmitBtn').textContent=t('btn_add_store');
+  document.getElementById('cancelStoreEditBtn').style.display='none';
+}
+
+function editStore(id){
+  const store = appData.stores.find(x=>x.id===id);
+  if(!store) return;
+  document.getElementById('editStoreId').value = store.id;
+  document.getElementById('sName').value = store.name;
+  document.getElementById('sCode').value = store.code || '';
+  document.getElementById('sProvince').value = store.province;
+  document.getElementById('sEmployees').value = store.employees;
+  document.getElementById('storeSubmitBtn').textContent=t('btn_save_changes');
+  document.getElementById('cancelStoreEditBtn').style.display='inline-block';
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+
+async function deleteStore(id){
+  appData.stores = appData.stores.filter(x=>x.id!==id);
+  await removeStore(id);
+  renderStores();
+}
+
+function renderProvinceDatalist(){
+  const names = [...new Set(appData.stores.map(s=>s.province).filter(Boolean))];
+  document.getElementById('provinceList').innerHTML = names.map(n=>`<option value="${escapeHtml(n)}">`).join('');
+}
+
+function renderStores(){
+  renderProvinceDatalist();
+  const stores = appData.stores;
+  const empty = document.getElementById('storesEmpty');
+  const tableWrap = document.getElementById('storesTableWrap');
+  const provinceWrap = document.getElementById('provinceBreakdownWrap');
+
+  const totalEmployees = stores.reduce((s,x)=>s+x.employees,0);
+  const provinces = new Set(stores.map(s=>s.province).filter(Boolean));
+  document.getElementById('kpiStoreCount').textContent = fmtInt(stores.length);
+  document.getElementById('kpiEmployeeCount').textContent = fmtInt(totalEmployees);
+  document.getElementById('kpiProvinceCount').textContent = fmtInt(provinces.size);
+
+  if(stores.length===0){
+    empty.style.display='block';
+    tableWrap.style.display='none';
+    provinceWrap.style.display='none';
+    return;
+  }
+  empty.style.display='none';
+  tableWrap.style.display='block';
+
+  const sorted = [...stores].sort((a,b)=> a.province.localeCompare(b.province) || a.name.localeCompare(b.name));
+  document.getElementById('storesTbody').innerHTML = sorted.map(s=>`
+    <tr>
+      <td class="txt">${escapeHtml(s.name)}</td>
+      <td class="txt">${escapeHtml(s.code || '—')}</td>
+      <td class="txt">${escapeHtml(s.province)}</td>
+      <td class="num">${fmtInt(s.employees)}</td>
+      <td class="row-actions">
+        <button onclick="editStore('${s.id}')">${t('row_edit')}</button>
+        <button onclick="deleteStore('${s.id}')">${t('row_delete')}</button>
+      </td>
+    </tr>`).join('');
+
+  const groups = {};
+  stores.forEach(s=>{
+    const key = s.province || '(unspecified)';
+    if(!groups[key]) groups[key] = {count:0, employees:0};
+    groups[key].count += 1;
+    groups[key].employees += s.employees;
+  });
+  const provinceRows = Object.entries(groups).sort((a,b)=> b[1].count - a[1].count);
+  document.getElementById('provinceTbody').innerHTML = provinceRows.map(([name,g])=>`
+    <tr>
+      <td class="txt">${escapeHtml(name)}</td>
+      <td class="num">${fmtInt(g.count)}</td>
+      <td class="num">${fmtInt(g.employees)}</td>
+    </tr>`).join('');
+  provinceWrap.style.display = provinceRows.length>1 ? 'block' : 'none';
+}
+
+// ---------- CALCULATOR ----------
+document.querySelectorAll('.calc-mode-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.calc-mode-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    ['Revenue','Customers','History'].forEach(m=>{
+      document.getElementById('calc'+m).style.display = (m.toLowerCase()===btn.dataset.mode) ? 'grid' : 'none';
+    });
+    renderCalculator();
+  });
+});
+
+function historicalAverages(){
+  const withCustomers = appData.entries.filter(e=>e.customers>0);
+  const totalSpend = withCustomers.reduce((s,e)=>s+e.spend,0);
+  const totalCustomers = withCustomers.reduce((s,e)=>s+e.customers,0);
+  const totalRevenue = withCustomers.reduce((s,e)=>s+e.revenue,0);
+  return {
+    cac: safeDiv(totalSpend, totalCustomers) || 0,
+    revPerCustomer: safeDiv(totalRevenue, totalCustomers) || 0,
+  };
+}
+
+function renderCalculator(){
+  // pre-fill customer-mode defaults from history if fields are empty
+  const avgs = historicalAverages();
+  const cacInput = document.getElementById('custCac');
+  const revInput = document.getElementById('custRevPer');
+  if(!cacInput.dataset.touched) cacInput.value = avgs.cac ? avgs.cac.toFixed(2) : '';
+  if(!revInput.dataset.touched) revInput.value = avgs.revPerCustomer ? avgs.revPerCustomer.toFixed(2) : '';
+  document.getElementById('custCacHint').textContent = avgs.cac
+    ? t('cac_hint_default')(avgs.cac.toFixed(2))
+    : t('cac_hint_empty');
+  document.getElementById('custRevHint').textContent = avgs.revPerCustomer
+    ? t('rev_hint_default')(avgs.revPerCustomer.toFixed(2))
+    : t('rev_hint_empty');
+
+  computeRevenueMode();
+  computeCustomerMode();
+  computeHistoryMode();
+}
+
+['revTargetRoi','revGoal'].forEach(id=>document.getElementById(id).addEventListener('input', computeRevenueMode));
+function computeRevenueMode(){
+  const targetRoi = parseFloat(document.getElementById('revTargetRoi').value)||0;
+  const goal = parseFloat(document.getElementById('revGoal').value)||0;
+  const spend = goal / (1 + targetRoi/100);
+  const profit = goal - spend;
+  const roi = safeDiv(profit, spend)*100;
+  document.getElementById('revResultSpend').textContent = fmtMoney(spend);
+  document.getElementById('revResultGoal').textContent = fmtMoney(goal);
+  document.getElementById('revResultProfit').textContent = fmtMoney(profit);
+  document.getElementById('revResultRoi').textContent = fmtPct(roi);
+}
+
+['custGoal','custCac','custRevPer'].forEach(id=>{
+  document.getElementById(id).addEventListener('input', e=>{
+    e.target.dataset.touched='1';
+    computeCustomerMode();
+  });
+});
+function computeCustomerMode(){
+  const goal = parseFloat(document.getElementById('custGoal').value)||0;
+  const cac = parseFloat(document.getElementById('custCac').value)||0;
+  const revPer = parseFloat(document.getElementById('custRevPer').value)||0;
+  const spend = goal*cac;
+  const revenue = goal*revPer;
+  const profit = revenue - spend;
+  const roi = safeDiv(profit, spend)*100;
+  document.getElementById('custResultSpend').textContent = fmtMoney(spend);
+  document.getElementById('custResultRevenue').textContent = fmtMoney(revenue);
+  document.getElementById('custResultProfit').textContent = fmtMoney(profit);
+  document.getElementById('custResultRoi').textContent = fmtPct(roi);
+}
+
+['histTargetRoi','histRange'].forEach(id=>document.getElementById(id).addEventListener('input', computeHistoryMode));
+function computeHistoryMode(){
+  const targetRoi = parseFloat(document.getElementById('histTargetRoi').value)||0;
+  const days = document.getElementById('histRange').value;
+  const data = filteredEntries(days==='9999'?'all':days);
+  const dayCount = new Set(data.map(e=>e.date)).size || 1;
+  const totalSpend = data.reduce((s,e)=>s+e.spend,0);
+  const totalRevenue = data.reduce((s,e)=>s+e.revenue,0);
+  const roi = safeDiv(totalRevenue-totalSpend, totalSpend)*100;
+  const roas = safeDiv(totalRevenue, totalSpend);
+
+  document.getElementById('histResultRoi').textContent = fmtPct(roi);
+  document.getElementById('histAvgSpend').textContent = fmtMoney(safeDiv(totalSpend,dayCount));
+  document.getElementById('histAvgRevenue').textContent = fmtMoney(safeDiv(totalRevenue,dayCount));
+  document.getElementById('histAvgRoas').textContent = (isFinite(roas)?roas.toFixed(2):'0.00')+'×';
+  const pill = document.getElementById('histStatusPill');
+  if(roi >= targetRoi){
+    pill.textContent = t('status_on_target'); pill.className='status-pill good';
+  } else {
+    pill.textContent = t('status_below_target'); pill.className='status-pill bad';
+  }
+}
+
+// ---------- SETTINGS ----------
+document.getElementById('exportBtn').addEventListener('click', ()=>{
+  const blob = new Blob([JSON.stringify(appData, null, 2)], {type:'application/json'});
+  downloadBlob(blob, `mephone-backup-${new Date().toISOString().slice(0,10)}.json`);
+});
+
+document.getElementById('exportCsvBtn').addEventListener('click', ()=>{
+  const header = 'date,campaign,spend,customers,revenue,cac,roas,roi_pct\n';
+  const rows = appData.entries.map(e=>{
+    const cac = safeDiv(e.spend,e.customers);
+    const roas = safeDiv(e.revenue,e.spend);
+    const roi = safeDiv(e.revenue-e.spend,e.spend)*100;
+    return [e.date, `"${(e.campaign||'').replace(/"/g,'""')}"`, e.spend, e.customers, e.revenue, cac.toFixed(2), roas.toFixed(2), roi.toFixed(1)].join(',');
+  }).join('\n');
+  const blob = new Blob([header+rows], {type:'text/csv'});
+  downloadBlob(blob, `mephone-entries-${new Date().toISOString().slice(0,10)}.csv`);
+});
+
+function downloadBlob(blob, filename){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href=url; a.download=filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+}
+
+document.getElementById('importInput').addEventListener('change', async e=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  try{
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    if(!Array.isArray(parsed.entries)) throw new Error('bad format');
+    const importedEntries = parsed.entries || [];
+    const importedStores = parsed.stores || [];
+    if(importedEntries.length){
+      const { error } = await sb.from('entries').upsert(importedEntries.map(en=>({
+        id: en.id, date: en.date, campaign: en.campaign||'', spend: en.spend||0, customers: en.customers||0, revenue: en.revenue||0
+      })));
+      if(error) throw error;
+    }
+    if(importedStores.length){
+      const { error } = await sb.from('stores').upsert(importedStores.map(s=>({
+        id: s.id, name: s.name||'', code: s.code||'', province: s.province||'', employees: s.employees||0
+      })));
+      if(error) throw error;
+    }
+    await fetchAllData();
+    applyTranslations();
+    renderEntries(); renderCampaignDatalist(); renderStores(); renderCalculator();
+    alert(t('alert_import_success'));
+  }catch(err){
+    console.error(err);
+    alert(t('alert_import_fail'));
+  }
+  e.target.value='';
+});
+
+document.getElementById('clearBtn').addEventListener('click', async ()=>{
+  if(!confirm(t('confirm_clear'))) return;
+  await sb.from('entries').delete().not('id','is',null);
+  await sb.from('stores').delete().not('id','is',null);
+  await fetchAllData();
+  renderEntries(); renderCampaignDatalist(); renderStores();
+});
+
+// ---------- INIT ----------
+(async function init(){
+  await fetchAllData();
+  applyTranslations();
+  renderEntries();
+  renderCampaignDatalist();
+  renderStores();
+  renderCalculator();
+  subscribeToRealtime();
+})();
+</script>
+</body>
+</html>
